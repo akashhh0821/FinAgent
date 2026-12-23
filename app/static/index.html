@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FinAgent</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#17202a;--muted:#667085;--line:#e4e7ec;--accent:#1d4ed8}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1318;--card:#181e26;--ink:#e8ecf1;--muted:#98a2b3;--line:#2a323d;--accent:#6d9bff}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:1050px;margin:auto;padding:24px 16px}h1{margin:0;font-size:22px}h2{font-size:15px;margin:0 0 10px}
+.muted{color:var(--muted)}section,.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+section{margin-top:14px;overflow-x:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:14px}
+.stat b{display:block;font-size:24px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+button,input{font:inherit;color:inherit}button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+button:hover{border-color:var(--accent)}a{color:var(--accent)}label{display:block;margin-bottom:4px}
+.badge{border:1px solid;border-radius:99px;padding:1px 8px;font-size:12px;white-space:nowrap}
+.approved,.paid{color:#16a34a}.needs_review{color:#d97706}.rejected,.error{color:#dc2626}.warning{color:#d97706}
+#msg{min-height:20px;margin-top:10px}
+</style>
+</head>
+<body><main>
+<h1>FinAgent</h1><div class="muted">Invoice processing &amp; reconciliation · <a href="/docs">API docs</a> · <a href="/api/export.csv">Export CSV</a></div>
+<div id="msg" role="status"></div>
+<div class="grid" id="stats"></div>
+<div class="grid">
+  <section><label for="inv">Upload invoices (PDF, image, text)</label><input type="file" id="inv" multiple accept=".pdf,.txt,.png,.jpg,.jpeg,.webp"></section>
+  <section><label for="po">Upload POs / receipts (JSON)</label><input type="file" id="po" multiple accept=".json"></section>
+  <section><label for="bank">Import bank statement (CSV)</label><input type="file" id="bank" accept=".csv"></section>
+</div>
+<section><h2>Invoices</h2><table><thead><tr><th>#</th><th>Vendor / number</th><th>Total</th><th>Status</th><th>Findings</th><th>Actions</th></tr></thead><tbody id="invoices"></tbody></table></section>
+<section><h2>Bank transactions</h2><table><thead><tr><th>Date</th><th>Description</th><th>Amount</th><th>Matched invoice</th></tr></thead><tbody id="txns"></tbody></table></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+// Text is always set through textContent: invoice contents are untrusted.
+function el(tag, text, cls){const e=document.createElement(tag); if(text!=null)e.textContent=text; if(cls)e.className=cls; return e}
+function row(cells){const tr=el('tr'); for(const c of cells){const td=el('td'); td.append(...[].concat(c)); tr.append(td)} return tr}
+function say(text, bad){$('msg').textContent=text; $('msg').className=bad?'error':''}
+async function api(url, opts){
+  const r = await fetch(url, opts), body = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(typeof body.detail==='string'?body.detail:JSON.stringify(body.detail)||r.statusText);
+  return body;
+}
+const json = body => ({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+const form = file => {const f=new FormData(); f.append('file',file); return {method:'POST',body:f}};
+
+async function refresh(){
+  const [sum, invoices, txns] = await Promise.all([api('/api/summary'), api('/api/invoices'), api('/api/bank/transactions')]);
+  $('stats').replaceChildren(...[['needs_review','Needs review'],['approved','Approved, unpaid'],['paid','Paid'],['rejected','Rejected']].map(([k,label])=>{
+    const d=el('div',null,'stat'); d.append(el('span',label,'muted'), el('b',sum[k].count),
+      el('span',Object.entries(sum[k].amounts).map(([c,a])=>c+' '+a.toLocaleString('en-IN')).join(', ')||'—','muted')); return d}));
+  $('invoices').replaceChildren(...invoices.map(i=>{
+    const d=i.data, name=el('div'); name.append(el('div',d.vendor_name||'Unknown vendor'), el('div',d.invoice_number||'—','muted'));
+    const actions=[];
+    if(i.status==='needs_review') actions.push(button('Approve',()=>review(i.id,'approve')),' ',button('Reject',()=>review(i.id,'reject')));
+    return row([i.id, name, (d.currency||'')+' '+(d.total??'—'), el('span',i.status.replace('_',' '),'badge '+i.status),
+      i.issues.length? i.issues.map(x=>el('div',x.message,x.severity)) : el('span','All checks passed','muted'), actions]);
+  }));
+  $('txns').replaceChildren(...txns.map(t=>row([t.date,t.description+' '+t.reference,t.amount,
+    t.invoice_id?'#'+t.invoice_id : Number(t.amount)<0?button('Match…',()=>match(t.id)):'—'])));
+}
+function button(text, fn){const b=el('button',text); b.onclick=()=>fn().catch(e=>say(e.message,true)); return b}
+async function review(id, action){
+  const reviewer=prompt('Your name'); if(!reviewer) return;
+  const note=prompt('Note (required when overriding findings)'); if(note===null) return;
+  await api(`/api/invoices/${id}/${action}`, json({reviewer,note}));
+  await api('/api/bank/reconcile',{method:'POST'}); say(`Invoice #${id}: ${action} done`); await refresh();
+}
+async function match(txn){
+  const invoice_id=Number(prompt('Invoice # to match')); if(!invoice_id) return;
+  const reviewer=prompt('Your name'); if(!reviewer) return;
+  await api(`/api/bank/transactions/${txn}/match`, json({invoice_id,reviewer})); await refresh();
+}
+function onFiles(id, handler){
+  $(id).onchange = async e => {
+    const files=[...e.target.files], errors=[];
+    for(const f of files){ say(`Processing ${f.name}…`); try{await handler(f)}catch(err){errors.push(f.name+': '+err.message)} }
+    e.target.value=''; say(errors.join(' · ')||`Processed ${files.length} file(s)`, errors.length); await refresh();
+  };
+}
+onFiles('inv', f=>api('/api/invoices',form(f)));
+onFiles('bank', f=>api('/api/bank/import',form(f)));
+onFiles('po', async f=>{
+  for(const d of [].concat(JSON.parse(await f.text()))) await api(d.grn_number?'/api/receipts':'/api/purchase-orders', json(d));
+});
+refresh().catch(e=>say(e.message,true));
+</script>
+</body></html>

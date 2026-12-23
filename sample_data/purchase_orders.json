@@ -1,0 +1,43 @@
+[
+  {
+    "po_number": "PO-1001",
+    "vendor_name": "Sharma Office Supplies Pvt Ltd",
+    "currency": "INR",
+    "lines": [
+      {
+        "description": "A4 Paper Ream",
+        "quantity": 100,
+        "unit_price": 250
+      },
+      {
+        "description": "Ink Cartridge",
+        "quantity": 20,
+        "unit_price": 900
+      }
+    ]
+  },
+  {
+    "po_number": "PO-1002",
+    "vendor_name": "Nimbus Cloud Services",
+    "currency": "INR",
+    "lines": [
+      {
+        "description": "Managed Hosting Month",
+        "quantity": 3,
+        "unit_price": 15000
+      }
+    ]
+  },
+  {
+    "po_number": "PO-1003",
+    "vendor_name": "Kaveri Furniture Works",
+    "currency": "INR",
+    "lines": [
+      {
+        "description": "Ergonomic Chair",
+        "quantity": 10,
+        "unit_price": 6500
+      }
+    ]
+  }
+]

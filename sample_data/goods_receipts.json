@@ -1,0 +1,36 @@
+[
+  {
+    "grn_number": "GRN-501",
+    "po_number": "PO-1001",
+    "lines": [
+      {
+        "description": "A4 Paper Ream",
+        "quantity": 100
+      },
+      {
+        "description": "Ink Cartridge",
+        "quantity": 20
+      }
+    ]
+  },
+  {
+    "grn_number": "GRN-502",
+    "po_number": "PO-1002",
+    "lines": [
+      {
+        "description": "Managed Hosting Month",
+        "quantity": 1
+      }
+    ]
+  },
+  {
+    "grn_number": "GRN-503",
+    "po_number": "PO-1003",
+    "lines": [
+      {
+        "description": "Ergonomic Chair",
+        "quantity": 6
+      }
+    ]
+  }
+]

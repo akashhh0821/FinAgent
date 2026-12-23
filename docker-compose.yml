@@ -1,0 +1,9 @@
+services:
+  finagent:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]   # no login built in: keep it local
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes: ["finagent-data:/data"]
+volumes:
+  finagent-data:
